@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Proyecto Fibra Óptica – Apurímac</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family: 'Segoe UI', Arial, sans-serif; background:#0d1117; color:#e6edf3; height:100vh; display:flex; flex-direction:column; }
+
+  header {
+    background: linear-gradient(135deg, #1a2744 0%, #0d1117 100%);
+    border-bottom: 2px solid #ff6b35;
+    padding: 10px 20px;
+    display: flex; align-items: center; justify-content: space-between;
+    flex-shrink: 0;
+  }
+  header h1 { font-size: 1.1rem; font-weight: 700; letter-spacing: 0.5px; }
+  header h1 span { color: #ff6b35; }
+  .stats { display:flex; gap:16px; font-size:0.78rem; color:#8b949e; }
+  .stats b { color:#e6edf3; }
+
+  #map { flex: 1; }
+
+  /* Legend */
+  .legend {
+    position: absolute; bottom: 30px; right: 10px; z-index: 1000;
+    background: rgba(13,17,23,0.92); border: 1px solid #30363d;
+    border-radius: 8px; padding: 12px 16px; font-size: 0.78rem;
+    min-width: 170px; backdrop-filter: blur(4px);
+  }
+  .legend h3 { font-size:0.8rem; color:#8b949e; text-transform:uppercase; letter-spacing:1px; margin-bottom:8px; }
+  .legend-item { display:flex; align-items:center; gap:8px; margin-bottom:6px; cursor:pointer; transition: opacity .2s; }
+  .legend-item:hover { opacity:0.75; }
+  .legend-item.hidden { opacity:0.35; }
+  .dot { width:12px; height:12px; border-radius:50%; flex-shrink:0; }
+  .line { width:20px; height:4px; border-radius:2px; flex-shrink:0; }
+
+  /* Tooltip */
+  .leaflet-tooltip {
+    background: rgba(13,17,23,0.95) !important;
+    border: 1px solid #30363d !important;
+    color: #e6edf3 !important;
+    border-radius: 6px !important;
+    font-size: 0.8rem !important;
+    padding: 5px 10px !important;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.5) !important;
+  }
+  .leaflet-tooltip::before { display:none !important; }
+
+  /* Popup */
+  .leaflet-popup-content-wrapper {
+    background: #161b22 !important;
+    border: 1px solid #30363d !important;
+    border-radius: 8px !important;
+    color: #e6edf3 !important;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.6) !important;
+  }
+  .leaflet-popup-tip { background: #161b22 !important; }
+  .popup-title { font-weight:700; font-size:0.95rem; margin-bottom:4px; }
+  .popup-type { font-size:0.75rem; color:#8b949e; text-transform:uppercase; letter-spacing:0.5px; }
+
+  .search-box {
+    position:absolute; top:10px; left:50px; z-index:1000;
+    background:rgba(13,17,23,0.92); border:1px solid #30363d;
+    border-radius:6px; overflow:hidden; display:flex; align-items:center;
+    backdrop-filter:blur(4px);
+  }
+  .search-box input {
+    background:transparent; border:none; color:#e6edf3; padding:7px 12px;
+    font-size:0.82rem; width:220px; outline:none;
+  }
+  .search-box input::placeholder { color:#8b949e; }
+
+  .layer-toggle {
+    position:absolute; top:60px; left:10px; z-index:1000;
+    display:flex; flex-direction:column; gap:4px;
+  }
+  .toggle-btn {
+    background:rgba(13,17,23,0.92); border:1px solid #30363d; border-radius:6px;
+    color:#e6edf3; padding:6px 10px; font-size:0.75rem; cursor:pointer;
+    display:flex; align-items:center; gap:6px; backdrop-filter:blur(4px);
+    transition: border-color .2s;
+  }
+  .toggle-btn.active { border-color:#ff6b35; }
+  .toggle-btn:hover { border-color:#58a6ff; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🔌 Proyecto Fibra Óptica — <span>Apurímac</span></h1>
+  <div class="stats">
+    <span>Puntos: <b>244</b></span>
+    <span>Tramos: <b>151</b></span>
+    <span>Provincias: <b>5</b></span>
+  </div>
+</header>
+
+<div style="position:relative; flex:1;">
+  <div id="map"></div>
+
+  <div class="search-box">
+    <input type="text" id="searchInput" placeholder="🔍 Buscar localidad...">
+  </div>
+
+  <div class="legend">
+    <h3>Capas</h3>
+    <div class="legend-item" data-layer="nacionales">
+      <div class="dot" style="background:#ff6b35; border:2px solid #ff9a72;"></div>
+      <span>Nodos Nacionales (15)</span>
+    </div>
+    <div class="legend-item" data-layer="regionales">
+      <div class="dot" style="background:#58a6ff; border:2px solid #88c3ff;"></div>
+      <span>Nodos Regionales (69)</span>
+    </div>
+    <div class="legend-item" data-layer="acceso">
+      <div class="dot" style="background:#3fb950; border:2px solid #7ee787;"></div>
+      <span>Nodos Acceso (39)</span>
+    </div>
+    <div class="legend-item" data-layer="ccpp">
+      <div class="dot" style="background:#d2a8ff; border:2px solid #e8c9ff;"></div>
+      <span>Centros Poblados (121)</span>
+    </div>
+    <div style="margin-top:8px; padding-top:8px; border-top:1px solid #30363d;">
+    <div class="legend-item" data-layer="lineas_op">
+      <div class="line" style="background:#ff6b35;"></div>
+      <span>Tramo Operador–Acceso (40)</span>
+    </div>
+    <div class="legend-item" data-layer="lineas_ac">
+      <div class="line" style="background:#58a6ff;"></div>
+      <span>Tramo Acceso–CCPP (111)</span>
+    </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── DATA ────────────────────────────────────────────────────────────────────
+const RAW = {"p":[{"n":"N. Acceso Huanipaca","f":"Nodos Acceso","lo":-72.9334,"la":-13.49149},{"n":"N. Acceso Kaquibamba","f":"Nodos Acceso","lo":-73.28396,"la":-13.5355},{"n":"N. Acceso Cachora","f":"Nodos Acceso","lo":-72.81469,"la":-13.5141},{"n":"N. Acceso Curahuasi","f":"Nodos Acceso","lo":-72.69755,"la":-13.53864},{"n":"N. Acceso Pacobamba","f":"Nodos Acceso","lo":-73.08639,"la":-13.61686},{"n":"N. Acceso Huancarama","f":"Nodos Acceso","lo":-73.08779,"la":-13.64547},{"n":"N. Acceso Kishuara","f":"Nodos Acceso","lo":-73.17354,"la":-13.63155},{"n":"N. Acceso Kishuara Nac.","f":"Nodos Acceso","lo":-73.18369,"la":-13.66407},{"n":"N. Acceso San Jeronimo","f":"Nodos Acceso","lo":-73.3045,"la":-13.65085},{"n":"N. Acceso Huancarama Nac.","f":"Nodos Acceso","lo":-73.02031,"la":-13.6583},{"n":"N. Acceso Abancay","f":"Nodos Acceso","lo":-72.84894,"la":-13.63167},{"n":"N. Acceso Tamburco","f":"Nodos Acceso","lo":-72.89491,"la":-13.62187},{"n":"N. Acceso Abancay Nac.","f":"Nodos Acceso","lo":-72.92291,"la":-13.6473},{"n":"N. Acceso Lambrama","f":"Nodos Acceso","lo":-72.77509,"la":-13.85327},{"n":"N. Acceso Circa","f":"Nodos Acceso","lo":-72.90245,"la":-13.89972},{"n":"N. Acceso Pichirhua","f":"Nodos Acceso","lo":-73.11015,"la":-13.87895},{"n":"N. Acceso Chapimarca","f":"Nodos Acceso","lo":-73.0503,"la":-13.951},{"n":"N. Acceso Lucre","f":"Nodos Acceso","lo":-73.22224,"la":-13.95296},{"n":"N. Acceso Tintay","f":"Nodos Acceso","lo":-73.18395,"la":-13.95767},{"n":"N. Acceso Sahuraura","f":"Nodos Acceso","lo":-73.17381,"la":-14.14804},{"n":"N. Acceso Pichihua","f":"Nodos Acceso","lo":-73.14413,"la":-14.14271},{"n":"N. Acceso Toraya","f":"Nodos Acceso","lo":-73.28306,"la":-14.04592},{"n":"N. Acceso Huayllo","f":"Nodos Acceso","lo":-73.26784,"la":-14.13378},{"n":"N. Acceso Sañayca","f":"Nodos Acceso","lo":-73.35956,"la":-14.21321},{"n":"N. Acceso Cotabambas","f":"Nodos Acceso","lo":-72.35457,"la":-13.74333},{"n":"N. Acceso Coyllurqui","f":"Nodos Acceso","lo":-72.43343,"la":-13.83587},{"n":"N. Acceso Chuquibambilla","f":"Nodos Acceso","lo":-72.70168,"la":-14.10388},{"n":"N. Oropesa","f":"Nodos Acceso","lo":-72.67894,"la":-14.2142},{"n":"N. Acceso Micaela","f":"Nodos Acceso","lo":-72.61439,"la":-14.11505},{"n":"N. Acceso Tambobamba","f":"Nodos Acceso","lo":-72.23753,"la":-14.11014},{"n":"N. Mara","f":"Nodos Acceso","lo":-72.1027,"la":-14.08721},{"n":"N. Acceso Chalhuanca","f":"Nodos Acceso","lo":-73.24915,"la":-14.29559},{"n":"N. Acceso Pocohuanca","f":"Nodos Acceso","lo":-73.07117,"la":-14.21669},{"n":"N. Acceso Caraybamba","f":"Nodos Acceso","lo":-73.18466,"la":-14.39224},{"n":"N. Acceso Yanaca","f":"Nodos Acceso","lo":-73.16043,"la":-14.20892},{"n":"N. Acceso Mamara","f":"Nodos Acceso","lo":-72.57078,"la":-14.25056},{"n":"N. Acceso Tambobamba Nac.","f":"Nodos Acceso","lo":-72.19541,"la":-13.96469},{"n":"N. Acceso Progreso","f":"Nodos Acceso","lo":-72.47718,"la":-14.07097},{"n":"N. Acceso Gamarra","f":"Nodos Acceso","lo":-72.45616,"la":-13.90216},{"n":"BELEN ANTA","f":"Centros Poblados","lo":-73.1544,"la":-13.60856},{"n":"MATAPUQUIO","f":"Centros Poblados","lo":-73.1624,"la":-13.6076},{"n":"OYOCCHUACHO","f":"Centros Poblados","lo":-73.17944,"la":-13.64757},{"n":"PAUCAR","f":"Centros Poblados","lo":-73.16845,"la":-13.5925},{"n":"SANTIAGO","f":"Centros Poblados","lo":-73.173,"la":-13.59975},{"n":"SOTCCOMAYO","f":"Centros Poblados","lo":-73.17263,"la":-13.6321},{"n":"VISCHINGAY","f":"Centros Poblados","lo":-73.16993,"la":-13.58481},{"n":"ANDINA","f":"Centros Poblados","lo":-73.09822,"la":-13.57062},{"n":"CHUSPIRCA","f":"Centros Poblados","lo":-73.07462,"la":-13.58248},{"n":"CRUZPAMPA","f":"Centros Poblados","lo":-73.1072,"la":-13.61203},{"n":"JUAN VELASCO ALVARADO","f":"Centros Poblados","lo":-73.05907,"la":-13.59586},{"n":"PUMARARCCO","f":"Centros Poblados","lo":-73.11975,"la":-13.62557},{"n":"SONOCA","f":"Centros Poblados","lo":-73.0542,"la":-13.62178},{"n":"ANYANIZO","f":"Centros Poblados","lo":-73.27706,"la":-13.5178},{"n":"COCAIRO","f":"Centros Poblados","lo":-73.2662,"la":-13.5229},{"n":"TROJAHUASI","f":"Centros Poblados","lo":-73.30989,"la":-13.5136},{"n":"ARGAMA ALTA","f":"Centros Poblados","lo":-73.27116,"la":-13.6305},{"n":"VAQUERIA","f":"Centros Poblados","lo":-73.29425,"la":-13.61398},{"n":"CHAMPACCOCHA","f":"Centros Poblados","lo":-73.30434,"la":-13.6518},{"n":"YUNCAYA","f":"Centros Poblados","lo":-73.29666,"la":-13.68706},{"n":"YANACCA","f":"Centros Poblados","lo":-72.19748,"la":-13.96536},{"n":"CCALLA","f":"Centros Poblados","lo":-72.35182,"la":-13.73202},{"n":"CCARANCCA","f":"Centros Poblados","lo":-72.37104,"la":-13.76901},{"n":"HUACLLE","f":"Centros Poblados","lo":-72.37587,"la":-13.72352},{"n":"HUARCCOY","f":"Centros Poblados","lo":-72.35672,"la":-13.76764},{"n":"TAMBURO","f":"Centros Poblados","lo":-72.38419,"la":-13.72017},{"n":"CHAHUAY","f":"Centros Poblados","lo":-72.42011,"la":-13.86345},{"n":"CHISCAHUAYLLA","f":"Centros Poblados","lo":-72.42881,"la":-13.80531},{"n":"CHUYLLULLO","f":"Centros Poblados","lo":-72.4322,"la":-13.78356},{"n":"PALLPARO","f":"Centros Poblados","lo":-72.44551,"la":-13.82074},{"n":"SIJAHUI","f":"Centros Poblados","lo":-72.40186,"la":-13.87546},{"n":"YADQUIRI","f":"Centros Poblados","lo":-72.39964,"la":-13.86253},{"n":"HUANCACALLA GRANDE","f":"Centros Poblados","lo":-72.21057,"la":-14.1809},{"n":"SAN ANTONIO DE PICHIGUA","f":"Centros Poblados","lo":-72.17041,"la":-14.2387},{"n":"CCOLLPAPAMPA","f":"Centros Poblados","lo":-72.14769,"la":-14.07236},{"n":"HUAYLLURA","f":"Centros Poblados","lo":-72.07771,"la":-14.12438},{"n":"PITIC","f":"Centros Poblados","lo":-72.0756,"la":-14.05096},{"n":"CHILA","f":"Centros Poblados","lo":-72.22006,"la":-14.13022},{"n":"CHOAQUERE","f":"Centros Poblados","lo":-72.2375,"la":-14.15467},{"n":"CHUICUNI","f":"Centros Poblados","lo":-72.30077,"la":-14.11855},{"n":"QUEULLABAMBA","f":"Centros Poblados","lo":-72.19289,"la":-14.15595},{"n":"QUEUÑA","f":"Centros Poblados","lo":-72.29071,"la":-14.14881},{"n":"LLAULLIPATA","f":"Centros Poblados","lo":-72.49157,"la":-13.84974},{"n":"TENERIA","f":"Centros Poblados","lo":-72.50644,"la":-13.93528},{"n":"YANARICO","f":"Centros Poblados","lo":-72.46557,"la":-13.94874},{"n":"ILLACANCHA","f":"Centros Poblados","lo":-72.50448,"la":-14.05292},{"n":"ANCO","f":"Centros Poblados","lo":-72.53336,"la":-14.28326},{"n":"HUARUCHACA","f":"Centros Poblados","lo":-72.57088,"la":-14.25083},{"n":"MISKA","f":"Centros Poblados","lo":-72.62641,"la":-14.14286},{"n":"CAMPANAYOC","f":"Centros Poblados","lo":-72.73185,"la":-14.12022},{"n":"CCOTRO","f":"Centros Poblados","lo":-72.74089,"la":-14.0995},{"n":"CHAHUARINAY","f":"Centros Poblados","lo":-72.70544,"la":-14.09205},{"n":"RUNCUHUASI","f":"Centros Poblados","lo":-72.74717,"la":-14.09855},{"n":"ULLPUTO","f":"Centros Poblados","lo":-72.69136,"la":-14.09414},{"n":"UPIRO","f":"Centros Poblados","lo":-72.72271,"la":-14.12834},{"n":"CHECYAPA ALTA","f":"Centros Poblados","lo":-72.6721,"la":-14.16537},{"n":"PIYAY","f":"Centros Poblados","lo":-72.67959,"la":-14.214},{"n":"SAN MARCOS","f":"Centros Poblados","lo":-72.6526,"la":-14.17369},{"n":"SAN PEDRO DE CHIRIRQUI","f":"Centros Poblados","lo":-72.65485,"la":-14.14779},{"n":"CAPILLAYOC","f":"Centros Poblados","lo":-72.53101,"la":-14.05855},{"n":"CCOCHACCOCHA","f":"Centros Poblados","lo":-72.57901,"la":-14.07731},{"n":"MOLLEPIÑA","f":"Centros Poblados","lo":-72.64649,"la":-14.05266},{"n":"TTASTAPATA","f":"Centros Poblados","lo":-72.63602,"la":-14.05079},{"n":"LIMACPUQUIO","f":"Centros Poblados","lo":-72.62305,"la":-14.12101},{"n":"PUISO","f":"Centros Poblados","lo":-72.59361,"la":-14.09763},{"n":"ASILLO","f":"Centros Poblados","lo":-72.84553,"la":-13.62636},{"n":"AYAORCCO","f":"Centros Poblados","lo":-72.85074,"la":-13.63326},{"n":"CCACSA","f":"Centros Poblados","lo":-72.93576,"la":-13.62618},{"n":"HUMACCATA","f":"Centros Poblados","lo":-72.88891,"la":-13.61614},{"n":"LIMAPATA","f":"Centros Poblados","lo":-72.90442,"la":-13.63087},{"n":"LLAÑUCANCHA","f":"Centros Poblados","lo":-72.8408,"la":-13.61119},{"n":"QUITASOL","f":"Centros Poblados","lo":-72.92044,"la":-13.64691},{"n":"TAMBO","f":"Centros Poblados","lo":-73.01159,"la":-13.65757},{"n":"NICOLANI","f":"Centros Poblados","lo":-72.87054,"la":-13.91729},{"n":"SOCCOS","f":"Centros Poblados","lo":-72.90156,"la":-13.90079},{"n":"CCOC HUA CENTRO","f":"Centros Poblados","lo":-72.69981,"la":-13.56687},{"n":"CCORIPAMPA","f":"Centros Poblados","lo":-72.73121,"la":-13.52799},{"n":"PALMIRA","f":"Centros Poblados","lo":-72.69416,"la":-13.56736},{"n":"PUCA PUCA","f":"Centros Poblados","lo":-72.68614,"la":-13.55792},{"n":"ATANCAMA","f":"Centros Poblados","lo":-72.7841,"la":-13.86867},{"n":"MARJUNI","f":"Centros Poblados","lo":-72.73327,"la":-13.84249},{"n":"PICHIUCA","f":"Centros Poblados","lo":-72.77315,"la":-13.84064},{"n":"URPIPAMPA","f":"Centros Poblados","lo":-72.77976,"la":-13.84644},{"n":"LIMANQUI","f":"Centros Poblados","lo":-72.9399,"la":-13.48999},{"n":"MUÑAQUI","f":"Centros Poblados","lo":-72.92054,"la":-13.48629},{"n":"PACOBAMBA","f":"Centros Poblados","lo":-72.92666,"la":-13.48415},{"n":"ALCCASUNCA","f":"Centros Poblados","lo":-72.78828,"la":-13.48814},{"n":"PANTIPATA BAJA (HUAYLLAPAMPA)","f":"Centros Poblados","lo":-72.83072,"la":-13.50986},{"n":"TAYROMA (PUCYUTAY)","f":"Centros Poblados","lo":-72.80011,"la":-13.51189},{"n":"TATAPAMPA","f":"Centros Poblados","lo":-72.88849,"la":-14.37314},{"n":"MISCAPATA","f":"Centros Poblados","lo":-73.07333,"la":-14.20371},{"n":"SAN JUAN DE CHIRCAHUAY","f":"Centros Poblados","lo":-73.04078,"la":-14.21377},{"n":"PISCOYA","f":"Centros Poblados","lo":-73.07026,"la":-14.21632},{"n":"INGENIO","f":"Centros Poblados","lo":-73.1518,"la":-14.20752},{"n":"ANCCOCCAYO","f":"Centros Poblados","lo":-73.24818,"la":-14.30828},{"n":"UNCHIÑA","f":"Centros Poblados","lo":-73.25138,"la":-14.32038},{"n":"COLCA","f":"Centros Poblados","lo":-73.17637,"la":-14.38948},{"n":"CAYCHUCA","f":"Centros Poblados","lo":-73.05074,"la":-13.94932},{"n":"HUAYQUIPA","f":"Centros Poblados","lo":-73.23673,"la":-14.081},{"n":"TAMICA","f":"Centros Poblados","lo":-73.28143,"la":-14.12936},{"n":"CANUA","f":"Centros Poblados","lo":-73.29956,"la":-14.03915},{"n":"LLAÑUPAMPA","f":"Centros Poblados","lo":-73.27564,"la":-14.04793},{"n":"LLINQUE","f":"Centros Poblados","lo":-73.29867,"la":-14.00604},{"n":"AMOCA","f":"Centros Poblados","lo":-73.17163,"la":-14.11204},{"n":"CHINCHIÑA","f":"Centros Poblados","lo":-73.18823,"la":-14.16674},{"n":"PACSICA","f":"Centros Poblados","lo":-73.16049,"la":-14.1447},{"n":"VISCACHAYOC","f":"Centros Poblados","lo":-73.1691,"la":-14.1582},{"n":"AYLLASANA","f":"Centros Poblados","lo":-73.14648,"la":-14.11086},{"n":"HUAYAO","f":"Centros Poblados","lo":-73.1315,"la":-14.14275},{"n":"LUYCHUPATA","f":"Centros Poblados","lo":-73.15556,"la":-14.13967},{"n":"QUISHQUE","f":"Centros Poblados","lo":-73.13599,"la":-14.16136},{"n":"ACOYCHA","f":"Centros Poblados","lo":-73.21736,"la":-13.97458},{"n":"CAYHUACHAHUA","f":"Centros Poblados","lo":-73.23597,"la":-13.92897},{"n":"JUTA","f":"Centros Poblados","lo":-73.25384,"la":-13.93237},{"n":"MUTCA","f":"Centros Poblados","lo":-73.22678,"la":-13.9652},{"n":"PINCO","f":"Centros Poblados","lo":-73.20193,"la":-13.97217},{"n":"SOCCO","f":"Centros Poblados","lo":-73.2346,"la":-13.9474},{"n":"YANAMISA","f":"Centros Poblados","lo":-73.23743,"la":-13.97984},{"n":"TARAPATA","f":"Centros Poblados","lo":-73.18129,"la":-13.9462},{"n":"PUCAHUASI","f":"Centros Poblados","lo":-73.35893,"la":-14.21327},{"n":"ACHOTALO","f":"Centros Poblados","lo":-73.10708,"la":-13.88445},{"n":"HUACCANA","f":"Nodos Regionales","lo":-73.68883,"la":-13.38706},{"n":"ONGOY","f":"Nodos Regionales","lo":-73.66795,"la":-13.40271},{"n":"ROCCHAC","f":"Nodos Regionales","lo":-73.60515,"la":-13.44108},{"n":"OCOBAMBA","f":"Nodos Regionales","lo":-73.55887,"la":-13.47908},{"n":"CHINCHEROS","f":"Nodos Regionales","lo":-73.7198,"la":-13.51772},{"n":"URIPA","f":"Nodos Regionales","lo":-73.6716,"la":-13.52983},{"n":"RANRACANCHA","f":"Nodos Regionales","lo":-73.60877,"la":-13.53315},{"n":"COCHARCAS","f":"Nodos Regionales","lo":-73.73882,"la":-13.61391},{"n":"URANMARCA","f":"Nodos Regionales","lo":-73.66764,"la":-13.67173},{"n":"SANTA MARIA DE CHICMO","f":"Nodos Regionales","lo":-73.49341,"la":-13.65645},{"n":"TALAVERA","f":"Nodos Regionales","lo":-73.46454,"la":-13.65682},{"n":"ANDAHUAYLAS","f":"Nodos Regionales","lo":-73.38753,"la":-13.65707},{"n":"SAN JERONIMO","f":"Nodos Regionales","lo":-73.36033,"la":-13.65838},{"n":"PACUCHA","f":"Nodos Regionales","lo":-73.34415,"la":-13.61054},{"n":"ANDARAPA","f":"Nodos Regionales","lo":-73.36387,"la":-13.5299},{"n":"KAQUIABAMBA","f":"Nodos Regionales","lo":-73.28424,"la":-13.53542},{"n":"PACOBAMBA","f":"Nodos Regionales","lo":-73.08626,"la":-13.61649},{"n":"HUANCARAMA","f":"Nodos Regionales","lo":-73.08989,"la":-13.64746},{"n":"KISGUARA","f":"Nodos Regionales","lo":-73.12082,"la":-13.69514},{"n":"SAN ANTONIO DE CACHI","f":"Nodos Regionales","lo":-73.60531,"la":-13.77243},{"n":"HUANCARAY","f":"Nodos Regionales","lo":-73.52613,"la":-13.75865},{"n":"TURPO","f":"Nodos Regionales","lo":-73.47318,"la":-13.78657},{"n":"PICHIRHUA","f":"Nodos Regionales","lo":-73.0735,"la":-13.86115},{"n":"SAN JUAN DE CHACA","f":"Nodos Regionales","lo":-73.18311,"la":-13.924},{"n":"TINTAY","f":"Nodos Regionales","lo":-73.1858,"la":-13.95925},{"n":"LUCRE","f":"Nodos Regionales","lo":-73.21898,"la":-13.9565},{"n":"COLCABAMAB","f":"Nodos Regionales","lo":-73.25273,"la":-14.00443},{"n":"TORAYA","f":"Nodos Regionales","lo":-73.2967,"la":-14.05221},{"n":"PICHIHUA","f":"Nodos Regionales","lo":-73.14525,"la":-14.14397},{"n":"HUAYLLO","f":"Nodos Regionales","lo":-73.26626,"la":-14.13097},{"n":"CAPAYA","f":"Nodos Regionales","lo":-73.31709,"la":-14.11981},{"n":"SORAYA","f":"Nodos Regionales","lo":-73.31056,"la":-14.16507},{"n":"SAÑAYCA","f":"Nodos Regionales","lo":-73.34593,"la":-14.20193},{"n":"YANACA","f":"Nodos Regionales","lo":-73.16013,"la":-14.22542},{"n":"CHALHUANCA","f":"Nodos Regionales","lo":-73.24541,"la":-14.29503},{"n":"CARAYBAMBA","f":"Nodos Regionales","lo":-73.16196,"la":-14.37801},{"n":"COTARUSE","f":"Nodos Regionales","lo":-73.20613,"la":-14.4185},{"n":"CHIARA","f":"Nodos Regionales","lo":-73.66591,"la":-13.86823},{"n":"CHACCRAMPA","f":"Nodos Regionales","lo":-73.60882,"la":-13.95329},{"n":"HUAYANA","f":"Nodos Regionales","lo":-73.60785,"la":-14.05385},{"n":"UMAMARCA","f":"Nodos Regionales","lo":-73.56638,"la":-14.05433},{"n":"POMACOCHA","f":"Nodos Regionales","lo":-73.59139,"la":-14.08444},{"n":"PAMPACHIRI","f":"Nodos Regionales","lo":-73.543,"la":-14.18763},{"n":"ANTABAMBA","f":"Nodos Regionales","lo":-72.87354,"la":-14.37188},{"n":"HUAQUIRCA","f":"Nodos Regionales","lo":-72.89473,"la":-14.33693},{"n":"CHAPIMARCA","f":"Nodos Regionales","lo":-73.06445,"la":-13.97692},{"n":"CHACOCHE","f":"Nodos Regionales","lo":-72.99282,"la":-13.94007},{"n":"CIRCA","f":"Nodos Regionales","lo":-72.87814,"la":-13.87878},{"n":"LAMBRAMA","f":"Nodos Regionales","lo":-72.76795,"la":-13.8703},{"n":"ABANCAY","f":"Nodos Regionales","lo":-72.87795,"la":-13.63627},{"n":"TAMBURCO","f":"Nodos Regionales","lo":-72.87624,"la":-13.61776},{"n":"HUANIPACA","f":"Nodos Regionales","lo":-72.931,"la":-13.49463},{"n":"CACHORA","f":"Nodos Regionales","lo":-72.81466,"la":-13.51363},{"n":"POCOHUANCA","f":"Nodos Regionales","lo":-73.08538,"la":-14.21903},{"n":"KISHUARA","f":"Nodos Regionales","lo":-73.20173,"la":-13.63078},{"n":"TAMBOBAMBA","f":"Nodos Regionales","lo":-72.25759,"la":-14.02942},{"n":"COTABAMBAS","f":"Nodos Regionales","lo":-72.35492,"la":-13.74557},{"n":"COYLLURQUI","f":"Nodos Regionales","lo":-72.43216,"la":-13.83702},{"n":"VILCABAMBA","f":"Nodos Regionales","lo":-72.62526,"la":-14.07592},{"n":"OROPESA","f":"Nodos Regionales","lo":-72.56369,"la":-14.26064},{"n":"PROGRESO","f":"Nodos Regionales","lo":-72.47655,"la":-14.07209},{"n":"SAHUARAURA","f":"Nodos Regionales","lo":-73.17406,"la":-14.14819},{"n":"MAMARA","f":"Nodos Regionales","lo":-72.59083,"la":-14.2286},{"n":"MARA","f":"Nodos Regionales","lo":-72.10192,"la":-14.08657},{"n":"MICAELA","f":"Nodos Regionales","lo":-72.61411,"la":-14.11528},{"n":"HAQUIRA","f":"Nodos Regionales","lo":-72.27967,"la":-14.29315},{"n":"CHALLHUA","f":"Nodos Regionales","lo":-72.32852,"la":-14.19201},{"n":"GAMARRA","f":"Nodos Regionales","lo":-72.50834,"la":-13.87166},{"n":"CURAHUASI","f":"Nodos Regionales","lo":-72.78625,"la":-13.54362},{"n":"SAN ANTONIO DE CACHI","f":"Nodos Nacionales","lo":-73.59742,"la":-13.78093},{"n":"HUANCARAY","f":"Nodos Nacionales","lo":-73.53393,"la":-13.76523},{"n":"TALAVERA","f":"Nodos Nacionales","lo":-73.45229,"la":-13.69936},{"n":"ANDAHUAYLAS (Conexión)","f":"Nodos Nacionales","lo":-73.40379,"la":-13.64764},{"n":"ANDAHUAYLAS (Distribución)","f":"Nodos Nacionales","lo":-73.39314,"la":-13.65722},{"n":"SAN JERONIMO","f":"Nodos Nacionales","lo":-73.30519,"la":-13.65109},{"n":"KISHUARA","f":"Nodos Nacionales","lo":-73.1465,"la":-13.69323},{"n":"HUANCARAMA","f":"Nodos Nacionales","lo":-73.0244,"la":-13.68672},{"n":"ABANCAY","f":"Nodos Nacionales","lo":-72.90135,"la":-13.6454},{"n":"CURAHUASI","f":"Nodos Nacionales","lo":-72.69765,"la":-13.53884},{"n":"CHALHUANCA","f":"Nodos Nacionales","lo":-73.2412,"la":-14.29631},{"n":"ANTABAMBA","f":"Nodos Nacionales","lo":-72.87927,"la":-14.3675},{"n":"CHUQUIBAMBILLA","f":"Nodos Nacionales","lo":-72.70752,"la":-14.10576},{"n":"TAMBOBAMBA","f":"Nodos Nacionales","lo":-72.17528,"la":-13.94769},{"n":"CHINCHEROS","f":"Nodos Nacionales","lo":-73.72384,"la":-13.51769}]};
+
+// Lines data (abbreviated - using key segments)
+const LINES_OP = [
+[[-72.93101,-13.49469],[-72.93342,-13.4915]],
+[[-72.81469,-13.51373],[-72.81468,-13.5141]],
+[[-73.28425,-13.53539],[-73.28394,-13.53549]],
+[[-72.69764,-13.53888],[-72.69756,-13.53864]],
+[[-73.08628,-13.61652],[-73.08639,-13.61687]],
+[[-73.0899,-13.64747],[-73.08779,-13.64546]],
+[[-73.20177,-13.63085],[-73.17353,-13.63153]],
+[[-73.14649,-13.69331],[-73.1837,-13.66408]],
+[[-73.30518,-13.6511],[-73.30449,-13.65085]],
+[[-73.02031,-13.65833],[-73.02441,-13.68673]],
+[[-72.87796,-13.63634],[-72.84894,-13.63167]],
+[[-72.87624,-13.61775],[-72.8949,-13.62186]],
+[[-72.90135,-13.64541],[-72.9229,-13.64729]],
+[[-72.76795,-13.8703],[-72.77508,-13.85326]],
+[[-72.87815,-13.87878],[-72.90244,-13.89971]],
+[[-73.07352,-13.86117],[-73.11015,-13.87896]],
+[[-73.06437,-13.97694],[-73.0503,-13.951]],
+[[-73.21905,-13.95652],[-73.22224,-13.95295]],
+[[-73.18574,-13.9592],[-73.18394,-13.95764]],
+[[-73.17406,-14.1482],[-73.17382,-14.14804]],
+[[-73.14525,-14.14397],[-73.1441,-14.1427]],
+[[-73.29665,-14.05219],[-73.28304,-14.0459]],
+[[-73.26627,-14.13099],[-73.2678,-14.13378]],
+[[-73.34597,-14.20196],[-73.35957,-14.21319]],
+[[-72.35482,-13.7455],[-72.35455,-13.74332]],
+[[-72.43219,-13.83703],[-72.43342,-13.83588]],
+[[-72.70754,-14.10574],[-72.70163,-14.10385]],
+[[-72.56372,-14.26063],[-72.67894,-14.21417]],
+[[-72.61412,-14.11528],[-72.6144,-14.11504]],
+[[-72.25755,-14.02957],[-72.23753,-14.11012]],
+[[-72.10197,-14.08657],[-72.1027,-14.0872]],
+[[-73.24544,-14.29507],[-73.24916,-14.29557]],
+[[-73.08538,-14.21903],[-73.07115,-14.21667]],
+[[-73.16198,-14.3781],[-73.18466,-14.39219]],
+[[-73.16015,-14.22548],[-73.1604,-14.20887]],
+[[-72.59085,-14.22862],[-72.57076,-14.25054]],
+[[-72.1753,-13.94771],[-72.19538,-13.96467]],
+[[-72.47655,-14.07213],[-72.47717,-14.07095]],
+[[-72.50833,-13.87166],[-72.4734,-13.88581]]
+];
+
+// ─── MAP INIT ─────────────────────────────────────────────────────────────────
+const map = L.map('map', {
+  center: [-13.85, -73.0],
+  zoom: 9,
+  zoomControl: false
+});
+
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+  attribution: '© OpenStreetMap © CARTO',
+  maxZoom: 18
+}).addTo(map);
+
+L.control.zoom({ position: 'topright' }).addTo(map);
+
+// ─── LAYER GROUPS ────────────────────────────────────────────────────────────
+const layers = {
+  nacionales: L.layerGroup(),
+  regionales: L.layerGroup(),
+  acceso: L.layerGroup(),
+  ccpp: L.layerGroup(),
+  lineas_op: L.layerGroup(),
+  lineas_ac: L.layerGroup()
+};
+
+// ─── STYLES ──────────────────────────────────────────────────────────────────
+const COLORS = {
+  'Nodos Nacionales': '#ff6b35',
+  'Nodos Regionales': '#58a6ff',
+  'Nodos Acceso': '#3fb950',
+  'Centros Poblados': '#d2a8ff'
+};
+const RADII = {
+  'Nodos Nacionales': 9,
+  'Nodos Regionales': 7,
+  'Nodos Acceso': 6,
+  'Centros Poblados': 4
+};
+const LAYER_MAP = {
+  'Nodos Nacionales': 'nacionales',
+  'Nodos Regionales': 'regionales',
+  'Nodos Acceso': 'acceso',
+  'Centros Poblados': 'ccpp'
+};
+
+// ─── ADD POINTS ──────────────────────────────────────────────────────────────
+const allMarkers = [];
+
+RAW.p.forEach(p => {
+  const color = COLORS[p.f] || '#ccc';
+  const r = RADII[p.f] || 5;
+  const lk = LAYER_MAP[p.f];
+  if (!lk) return;
+
+  const circle = L.circleMarker([p.la, p.lo], {
+    radius: r,
+    fillColor: color,
+    color: '#fff',
+    weight: 1.5,
+    fillOpacity: 0.9
+  });
+
+  circle.bindTooltip(p.n, { permanent: false, direction: 'top', offset: [0, -6] });
+  circle.bindPopup(`<div class="popup-title">${p.n}</div><div class="popup-type">${p.f}</div>`);
+  circle.addTo(layers[lk]);
+  allMarkers.push({ name: p.n.toLowerCase(), marker: circle, layer: layers[lk] });
+});
+
+// ─── ADD LINES ────────────────────────────────────────────────────────────────
+LINES_OP.forEach(coords => {
+  const latlngs = coords.map(c => [c[1], c[0]]);
+  L.polyline(latlngs, { color: '#ff6b35', weight: 2, opacity: 0.75 }).addTo(layers.lineas_op);
+});
+
+// Sample access lines (a subset for performance)
+const ACCESS_LINES = [
+[[-73.28397,-13.53549],[-73.30991,-13.5136]],
+[[-73.28396,-13.53551],[-73.27704,-13.51777]],
+[[-73.27578,-13.52095],[-73.26618,-13.52289]],
+[[-72.93342,-13.49149],[-72.93992,-13.48998]],
+[[-72.93335,-13.49155],[-72.92667,-13.48413]],
+[[-72.93338,-13.4915],[-72.92053,-13.48627]],
+[[-72.81471,-13.51408],[-72.83073,-13.50981]],
+[[-72.81469,-13.51409],[-72.8001,-13.51189]],
+[[-72.80184,-13.50933],[-72.78825,-13.48812]],
+[[-72.69756,-13.53866],[-72.73121,-13.52796]],
+[[-72.69756,-13.53864],[-72.68615,-13.55789]],
+[[-72.69755,-13.53866],[-72.69982,-13.56686]],
+[[-72.69981,-13.56685],[-72.69417,-13.56736]],
+[[-73.08642,-13.61687],[-73.07462,-13.58247]],
+[[-73.07456,-13.58243],[-73.09823,-13.5706]],
+[[-73.1018,-13.61206],[-73.10722,-13.61203]],
+[[-73.10721,-13.61196],[-73.11975,-13.62557]],
+[[-73.08638,-13.61686],[-73.05907,-13.59584]],
+[[-73.0878,-13.64546],[-73.05419,-13.62177]],
+[[-73.17355,-13.63154],[-73.173,-13.59973]],
+[[-73.17295,-13.59937],[-73.16993,-13.5848]],
+[[-73.17327,-13.60967],[-73.1624,-13.60758]],
+[[-73.16362,-13.60875],[-73.15441,-13.60855]],
+[[-73.17354,-13.63155],[-73.17264,-13.6321]],
+[[-73.18368,-13.66408],[-73.17943,-13.64755]],
+[[-73.30449,-13.65085],[-73.29424,-13.61397]],
+[[-73.30427,-13.65076],[-73.27116,-13.63049]],
+[[-73.3004,-13.65105],[-73.29667,-13.68705]],
+[[-73.02029,-13.65831],[-73.01159,-13.65756]],
+[[-72.84894,-13.63167],[-72.85074,-13.63325]],
+[[-72.84894,-13.63168],[-72.84553,-13.62634]],
+[[-72.8949,-13.62186],[-72.88891,-13.61614]],
+[[-72.89492,-13.62187],[-72.90442,-13.63087]],
+[[-72.9229,-13.64729],[-72.92044,-13.64691]],
+[[-72.9229,-13.64729],[-72.93577,-13.62617]],
+[[-72.77507,-13.85328],[-72.77975,-13.84643]],
+[[-72.77509,-13.85327],[-72.77313,-13.84063]],
+[[-72.77369,-13.8401],[-72.73327,-13.84248]],
+[[-72.77776,-13.85059],[-72.7841,-13.86867]],
+[[-72.90245,-13.89971],[-72.90155,-13.90078]],
+[[-72.90245,-13.89971],[-72.87052,-13.91728]],
+[[-73.11013,-13.87896],[-73.10705,-13.88444]],
+[[-73.0503,-13.95098],[-73.05073,-13.9493]],
+[[-73.22224,-13.95296],[-73.23597,-13.92895]],
+[[-73.23969,-13.93466],[-73.25384,-13.93237]],
+[[-73.22223,-13.95297],[-73.23742,-13.97983]],
+[[-73.22625,-13.94989],[-73.23456,-13.94738]],
+[[-73.18395,-13.95767],[-73.1813,-13.94617]],
+[[-73.17381,-14.14805],[-73.18824,-14.16673]],
+[[-73.1738,-14.14803],[-73.1691,-14.15819]],
+[[-73.17396,-14.14805],[-73.1465,-14.11084]],
+[[-73.16882,-14.14762],[-73.16051,-14.1447]],
+[[-73.14411,-14.1427],[-73.13598,-14.16137]],
+[[-73.15472,-14.14185],[-73.15556,-13.99]],
+[[-73.14413,-14.14268],[-73.13148,-14.14274]],
+[[-73.28309,-14.04589],[-73.29868,-14.00602]],
+[[-73.29942,-14.03915],[-73.29956,-14.03914]],
+[[-73.23672,-14.08099],[-73.28304,-14.04588]],
+[[-73.28306,-14.04592],[-73.27561,-14.04791]],
+[[-73.26783,-14.13379],[-73.28143,-14.12934]],
+[[-73.35956,-14.2132],[-73.35892,-14.21325]],
+[[-72.35454,-13.7433],[-72.3842,-13.72014]],
+[[-72.37587,-13.72362],[-72.37587,-13.72351]],
+[[-72.35454,-13.74332],[-72.3518,-13.73201]],
+[[-72.37105,-13.76901],[-72.35456,-13.74333]],
+[[-72.36548,-13.76511],[-72.35671,-13.76762]],
+[[-72.43344,-13.83587],[-72.43221,-13.7835]],
+[[-72.44453,-13.82222],[-72.44552,-13.82073]],
+[[-72.42849,-13.8058],[-72.42881,-13.80529]],
+[[-72.43342,-13.83584],[-72.40187,-13.87544]],
+[[-72.39957,-13.86161],[-72.39964,-13.86252]],
+[[-72.42866,-13.83875],[-72.42009,-13.86341]],
+[[-72.70163,-14.10381],[-72.63601,-14.05077]],
+[[-72.69192,-14.09407],[-72.69134,-14.09412]],
+[[-72.64652,-14.05257],[-72.64649,-14.05266]],
+[[-72.70165,-14.10385],[-72.74714,-14.09854]],
+[[-72.74778,-14.09503],[-72.74088,-14.09948]],
+[[-72.71011,-14.10444],[-72.73186,-14.1202]],
+[[-72.70776,-14.10483],[-72.7227,-14.12828]],
+[[-72.67897,-14.21422],[-72.6548,-14.14773]],
+[[-72.67203,-14.16565],[-72.67209,-14.16537]],
+[[-72.67272,-14.1769],[-72.65256,-14.17367]],
+[[-72.61439,-14.11506],[-72.59359,-14.09762]],
+[[-72.5937,-14.0978],[-72.579,-14.07728]],
+[[-72.61439,-14.11503],[-72.62303,-14.12094]],
+[[-72.62293,-14.12114],[-72.62641,-14.14284]],
+[[-72.23752,-14.11011],[-72.21056,-14.18084]],
+[[-72.23752,-14.11011],[-72.30073,-14.11843]],
+[[-72.24714,-14.11839],[-72.29069,-14.14879]],
+[[-72.22577,-14.13026],[-72.22002,-14.1302]],
+[[-72.22072,-14.13005],[-72.19286,-14.15592]],
+[[-72.10268,-14.08718],[-72.07554,-14.05093]],
+[[-72.10356,-14.08671],[-72.14767,-14.07233]],
+[[-72.10268,-14.08716],[-72.07769,-14.12435]],
+[[-73.24912,-14.29557],[-73.24817,-14.30828]],
+[[-73.24823,-14.30821],[-73.25137,-14.32036]],
+[[-73.07116,-14.21666],[-73.04075,-14.21375]],
+[[-73.07116,-14.21665],[-73.07026,-14.2163]],
+[[-73.07281,-14.2041],[-73.07333,-14.2037]],
+[[-73.18467,-14.39221],[-73.17634,-14.38944]],
+[[-73.16041,-14.2089],[-73.15178,-14.2075]],
+[[-73.14084,-14.13707],[-73.1465,-14.11084]],
+[[-72.57077,-14.25054],[-72.53335,-14.28325]],
+[[-72.57078,-14.25056],[-72.57087,-14.25082]],
+[[-72.1954,-13.96465],[-72.19747,-13.96534]],
+[[-72.47718,-14.0709],[-72.531,-14.05854]],
+[[-72.47717,-14.07097],[-72.50448,-14.0529]],
+[[-72.50644,-13.93527],[-72.45617,-13.90214]]
+];
+
+ACCESS_LINES.forEach(coords => {
+  const latlngs = coords.map(c => [c[1], c[0]]);
+  L.polyline(latlngs, { color: '#58a6ff', weight: 1.5, opacity: 0.6, dashArray: '4,4' }).addTo(layers.lineas_ac);
+});
+
+// ─── ADD ALL LAYERS ───────────────────────────────────────────────────────────
+Object.values(layers).forEach(lg => lg.addTo(map));
+
+// ─── LEGEND TOGGLE ────────────────────────────────────────────────────────────
+const activeState = { nacionales:true, regionales:true, acceso:true, ccpp:true, lineas_op:true, lineas_ac:true };
+
+document.querySelectorAll('.legend-item').forEach(item => {
+  const key = item.dataset.layer;
+  item.addEventListener('click', () => {
+    activeState[key] = !activeState[key];
+    if (activeState[key]) {
+      layers[key].addTo(map);
+      item.classList.remove('hidden');
+    } else {
+      map.removeLayer(layers[key]);
+      item.classList.add('hidden');
+    }
+  });
+});
+
+// ─── SEARCH ───────────────────────────────────────────────────────────────────
+document.getElementById('searchInput').addEventListener('input', function() {
+  const q = this.value.toLowerCase().trim();
+  if (!q) return;
+  const match = allMarkers.find(m => m.name.includes(q));
+  if (match) {
+    const ll = match.marker.getLatLng();
+    map.setView(ll, 13, { animate: true });
+    match.marker.openPopup();
+  }
+});
+</script>
+</body>
+</html>
